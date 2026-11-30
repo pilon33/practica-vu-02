@@ -1,0 +1,51 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
+
+context: |
+  Ejercicio de 40 minutos: lo mínimo que pide el enunciado, bien hecho. Nada de extras si no se piden.
+  Rol: arquitecto senior Java/Spring y senior frontend. SOLID, Clean Code, contract-first con openapi.yml.
+  Reglas completas en .cursor/rules/ (principios.mdc, backend.mdc, frontend.mdc, java-21.mdc).
+  Backend: Java 21 + Spring Boot 3.5.x (Maven). controller → service → repository, records, Bean Validation,
+    @RestControllerAdvice + ProblemDetail, JPA, OpenFeign si hay servicio externo. Tests JUnit 5 + MockMvc. Sin warnings.
+  Frontend: Next.js App Router + TypeScript strict, Tailwind, tipos de openapi-typescript, un cliente en lib/api/,
+    estados de carga/error/vacío. ESLint + Prettier, pnpm.
+  Microfrontends: solo si el enunciado los pide; entonces seguí .cursor/rules/microfrontends.mdc.
+  Escribí todos los artefactos en español.
+
+rules:
+  design:
+    - Incluir capas, estructura de carpetas de back y front, manejo de errores y decisiones con su trade-off
+  tasks:
+    - Tests antes que la implementación en cada grupo
+    - Marcar como recortable lo que no sea crítico para el enunciado
+    - "Última tarea: lint (pnpm lint) y build sin warnings (./mvnw -q verify)"

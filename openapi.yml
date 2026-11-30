@@ -1,0 +1,303 @@
+openapi: 3.0.3
+info:
+  title: Onboarding API
+  version: 1.0.0
+  description: |
+    Registro de solicitudes de onboarding con verificación de identidad contra un
+    servicio externo de padrón (hasta 3 intentos, timeout de 2 s por intento).
+    Estados: PENDIENTE → APROBADA | RECHAZADA | REVISION_MANUAL; REVISION_MANUAL → APROBADA | RECHAZADA.
+    Los errores siguen RFC 7807 (`application/problem+json`) con la propiedad `codigo`.
+  license:
+    name: Uso interno
+    url: https://example.com/licencia
+servers:
+  - url: http://localhost:8080
+    description: Local
+tags:
+  - name: Solicitudes
+    description: Ciclo de vida de las solicitudes de onboarding
+security: []
+paths:
+  /api/solicitudes:
+    post:
+      tags: [Solicitudes]
+      operationId: crearSolicitud
+      summary: Crea una solicitud y la verifica contra el padrón
+      description: |
+        La solicitud se crea en PENDIENTE y se verifica en la misma operación; la respuesta
+        trae el estado resultante. Un documento admite como máximo 3 solicitudes por día
+        (zona America/Argentina/Buenos_Aires).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudCreate'
+      responses:
+        '201':
+          description: Solicitud creada con su estado resultante
+          headers:
+            Location:
+              description: URL de la solicitud creada
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Solicitud'
+        '400':
+          $ref: '#/components/responses/Validacion'
+        '422':
+          description: El documento ya tiene 3 solicitudes hoy (codigo LIMITE_DIARIO_EXCEDIDO)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+    get:
+      tags: [Solicitudes]
+      operationId: listarSolicitudes
+      summary: Lista solicitudes paginadas, con filtro opcional por estado
+      description: Ordenadas por fecha de creación descendente.
+      parameters:
+        - name: estado
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/EstadoSolicitud'
+        - name: page
+          in: query
+          required: false
+          description: Página, base 0
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Tamaño de página
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Página de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaSolicitudes'
+        '400':
+          $ref: '#/components/responses/Validacion'
+  /api/solicitudes/{id}:
+    get:
+      tags: [Solicitudes]
+      operationId: obtenerSolicitud
+      summary: Obtiene una solicitud con su historial
+      parameters:
+        - $ref: '#/components/parameters/IdSolicitud'
+      responses:
+        '200':
+          description: Solicitud con historial
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Solicitud'
+        '400':
+          $ref: '#/components/responses/Validacion'
+        '404':
+          $ref: '#/components/responses/NoEncontrada'
+  /api/solicitudes/{id}/resolucion:
+    post:
+      tags: [Solicitudes]
+      operationId: resolverSolicitud
+      summary: Aprueba o rechaza manualmente una solicitud en REVISION_MANUAL
+      parameters:
+        - $ref: '#/components/parameters/IdSolicitud'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolucionManual'
+      responses:
+        '200':
+          description: Solicitud resuelta con historial actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Solicitud'
+        '400':
+          $ref: '#/components/responses/Validacion'
+        '404':
+          $ref: '#/components/responses/NoEncontrada'
+        '409':
+          description: La solicitud no está en REVISION_MANUAL o fue resuelta en paralelo (codigo TRANSICION_INVALIDA)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+components:
+  parameters:
+    IdSolicitud:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Validacion:
+      description: Datos inválidos (codigo VALIDACION)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    NoEncontrada:
+      description: La solicitud no existe (codigo SOLICITUD_NO_ENCONTRADA)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+  schemas:
+    EstadoSolicitud:
+      type: string
+      enum: [PENDIENTE, APROBADA, RECHAZADA, REVISION_MANUAL]
+    DecisionManual:
+      type: string
+      enum: [APROBADA, RECHAZADA]
+    SolicitudCreate:
+      type: object
+      required: [numeroDocumento, nombreCompleto]
+      properties:
+        numeroDocumento:
+          type: string
+          pattern: '^[0-9]{7,8}$'
+          example: '30111222'
+        nombreCompleto:
+          type: string
+          description: Entre 3 y 120 caracteres después de recortar espacios al inicio y al fin.
+          minLength: 1
+          maxLength: 200
+          example: Ana Pérez
+    ResolucionManual:
+      type: object
+      required: [decision, motivo]
+      properties:
+        decision:
+          $ref: '#/components/schemas/DecisionManual'
+        motivo:
+          type: string
+          minLength: 3
+          maxLength: 500
+          example: Documentación verificada por operador
+    HistorialEstado:
+      type: object
+      required: [fecha, estadoNuevo, motivo]
+      properties:
+        fecha:
+          type: string
+          format: date-time
+        estadoAnterior:
+          $ref: '#/components/schemas/EstadoSolicitud'
+        estadoNuevo:
+          $ref: '#/components/schemas/EstadoSolicitud'
+        motivo:
+          type: string
+    SolicitudResumen:
+      type: object
+      required: [id, numeroDocumento, nombreCompleto, estado, fechaCreacion, fechaActualizacion]
+      properties:
+        id:
+          type: string
+          format: uuid
+        numeroDocumento:
+          type: string
+        nombreCompleto:
+          type: string
+        estado:
+          $ref: '#/components/schemas/EstadoSolicitud'
+        fechaCreacion:
+          type: string
+          format: date-time
+        fechaActualizacion:
+          type: string
+          format: date-time
+    Solicitud:
+      type: object
+      required: [id, numeroDocumento, nombreCompleto, estado, fechaCreacion, fechaActualizacion, historial]
+      properties:
+        id:
+          type: string
+          format: uuid
+        numeroDocumento:
+          type: string
+        nombreCompleto:
+          type: string
+        estado:
+          $ref: '#/components/schemas/EstadoSolicitud'
+        fechaCreacion:
+          type: string
+          format: date-time
+        fechaActualizacion:
+          type: string
+          format: date-time
+        historial:
+          type: array
+          description: Cambios de estado ordenados por fecha ascendente
+          items:
+            $ref: '#/components/schemas/HistorialEstado'
+    PaginaSolicitudes:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/SolicitudResumen'
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    ErrorCampo:
+      type: object
+      required: [campo, mensaje]
+      properties:
+        campo:
+          type: string
+        mensaje:
+          type: string
+    Problema:
+      type: object
+      description: RFC 7807 Problem Details
+      required: [title, status, codigo]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        codigo:
+          type: string
+          enum: [VALIDACION, LIMITE_DIARIO_EXCEDIDO, SOLICITUD_NO_ENCONTRADA, TRANSICION_INVALIDA]
+        errores:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorCampo'

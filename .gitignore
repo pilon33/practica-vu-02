@@ -1,0 +1,24 @@
+.cursor/
+.claude/
+copiar-skills.sh
+docs/RESULTADO-PRUEBAS.md
+docs/capturas/
+FLUJO-COPIAR-PEGAR.md
+CLAUDE.md
+
+# IDE / SO / secretos
+.idea/
+.DS_Store
+.env
+.env.*
+!*.example
+
+# backend
+target/
+
+# frontend
+node_modules/
+.next/
+.env.local
+next-env.d.ts
+*.tsbuildinfo
